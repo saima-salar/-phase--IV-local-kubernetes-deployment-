@@ -1,0 +1,185 @@
+# Kubernetes API Contracts for Todo Chatbot
+
+## Deployment Contract
+
+### Frontend Deployment API
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: todo-frontend
+  labels:
+    app: todo-frontend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: todo-frontend
+  template:
+    metadata:
+      labels:
+        app: todo-frontend
+    spec:
+      containers:
+      - name: frontend
+        image: "todo-frontend:latest"
+        ports:
+        - containerPort: 3000
+        env:
+        - name: BACKEND_URL
+          valueFrom:
+            configMapKeyRef:
+              name: todo-config
+              key: BACKEND_URL
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "200m"
+```
+
+### Backend Deployment API
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: todo-backend
+  labels:
+    app: todo-backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: todo-backend
+  template:
+    metadata:
+      labels:
+        app: todo-backend
+    spec:
+      containers:
+      - name: backend
+        image: "todo-backend:latest"
+        ports:
+        - containerPort: 8000
+        env:
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: todo-secrets
+              key: DATABASE_URL
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "200m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+```
+
+## Service Contracts
+
+### Frontend Service API
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: todo-frontend-svc
+  labels:
+    app: todo-frontend
+spec:
+  selector:
+    app: todo-frontend
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 3000
+  type: ClusterIP
+```
+
+### Backend Service API
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: todo-backend-svc
+  labels:
+    app: todo-backend
+spec:
+  selector:
+    app: todo-backend
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 8000
+  type: ClusterIP
+```
+
+## Ingress Contract
+
+### Application Ingress API
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: todo-ingress
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+spec:
+  rules:
+  - http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: todo-frontend-svc
+            port:
+              number: 80
+```
+
+## ConfigMap Contract
+
+### Application Configuration API
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: todo-config
+data:
+  FRONTEND_ENV: "production"
+  BACKEND_URL: "http://todo-backend-svc:80"
+  APP_NAME: "Todo Chatbot"
+```
+
+## Secret Contract
+
+### Application Secrets API
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: todo-secrets
+type: Opaque
+data:
+  DATABASE_URL: <base64-encoded-value>
+  API_KEY: <base64-encoded-value>
+  JWT_SECRET: <base64-encoded-value>
+```
+
+## Expected Behaviors
+
+### Service Discovery
+- Frontend pods can reach backend via `http://todo-backend-svc:80`
+- DNS resolution available within the same namespace
+
+### Traffic Flow
+- External traffic enters via Ingress
+- Ingress routes to frontend service
+- Frontend communicates with backend service internally
+
+### Scaling Behavior
+- Deployments support horizontal scaling
+- Resource limits prevent resource exhaustion
+- Health checks ensure service availability
